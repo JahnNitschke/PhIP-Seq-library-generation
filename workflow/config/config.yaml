@@ -1,0 +1,101 @@
+paths:
+  input_dir:   "../input/phipseq_library"
+  borrelia_epitopes_input_dir:   "../results/clean_headers/Borrelia/epitopes_by_species"
+  borrelia_allentries_input_dir:   "../results/clean_headers/Borrelia/all_entries_by_species"
+  tbev_vaccine_strains_input_dir: "../results/clean_headers/TBEV/entries_by_vaccinestrain"
+  dengue_allentries_input_dir: "../results/clean_headers/Dengue/All_entries_by_serotype"
+  dengue_curated_input_dir: "../results/clean_headers/Dengue/Curated_by_serotype"
+
+  borrelia_epitopes_discovery_dir:   "../input/phipseq_library/Borrelia/epitopes_by_species"
+  borrelia_allentries_discovery_dir:   "../input/phipseq_library/Borrelia/all_entries_by_species"
+  tbev_vaccine_strains_discovery_dir: "../input/phipseq_library/TBEV/entries_by_vaccinestrain"
+  dengue_allentries_discovery_dir: "../input/phipseq_library/Dengue/All_entries_by_serotype"
+  dengue_curated_discovery_dir: "../input/phipseq_library/Dengue/Curated_by_serotype"
+  
+  results_dir: "../results"
+  logs_dir:    "../logs"
+  envs_dir:    "../workflow/envs"
+
+tools:
+  cdhit:
+    threads: 1
+    mem_per_cpu: 1000
+    time_min: 180
+    borrelia_within_species:
+      cutoff: 0.98
+      kmer: 5
+      lenthr: 0.9 
+      glbl: 0
+      greedy: 0
+      remove_fasta_header: 0
+    borrelia_across_species:
+      cutoff: 0.95
+      kmer: 5
+      lenthr: 0.9
+      glbl: 0
+      greedy: 0
+      remove_fasta_header: 0
+    tbev:
+      cutoff: 0.98
+      kmer: 5
+      lenthr: 0.9
+      glbl: 0 
+      greedy: 0 
+      remove_fasta_header: 0
+    dengue:
+      cutoff: 0.98
+      kmer: 5
+      lenthr: 0.9
+      glbl: 0 
+      greedy: 0 
+      remove_fasta_header: 0
+    rhelvetica:
+      cutoff: 0.95
+      kmer: 5
+      lenthr: 0.9
+      glbl: 0 
+      greedy: 0 
+      remove_fasta_header: 0
+    bmiyamotoi:
+      cutoff: 0.95
+      kmer: 5
+      lenthr: 0.9
+      glbl: 0 
+      greedy: 0 
+      remove_fasta_header: 0
+    tiles_orf:
+      cutoff: 1 #Anahtar et al: 0.95
+      kmer: 5
+      minalign: 50 #only specified here, default is 0. in practice probably redundant with c here.
+      lenthr: 1 #switch on to make this step a deduplication filter (default 0)
+      shothr: 1 #switch on to make this step a deduplication filter (default 0)
+      glbl: 0
+      greedy: 0
+      remove_fasta_header: 0
+    tiles_cterm:
+      cutoff: 1 #original 0.95, before 0.98
+      kmer: 5
+      lenthr: 1 #switch on to make this step a deduplication filter (default 0)
+      shothr: 1 #switch on to make this step a deduplication filter (default 0)
+      glbl: 0
+      greedy: 0
+      remove_fasta_header: 0
+
+  pepsyn:
+    length: 56        # peptide length
+    overlap: 28       # peptide overlap
+    codon_freq_threshold: 0.01 #codons that appear with a lower frequency in e colis codon table, and are thus rarely used by e coli, are not used in this reverse translation
+    threads: 1
+    mem_per_cpu: 16000
+    time_min: 120
+    #recodesite recodes restriction sites, expect in clip-left or clip-right
+    #clip-right & clip-left areas from the right or left end of the sequence that are protected against recodesite
+    #codon-freq-threshold codons that appear with a lower frequency in e colis codon table, and are thus rarely used by e coli, are not used in this reverse translation
+    #amber-only only TAG as stop codon, no TAA or TGA
+
+  add_prefix_suffix:
+    #prefix: "TGAATTCGGAGCGGT" #prefix used in Anahtar et al. 2025
+    suffix: "CACTGCACTCGAGA" #prefix used in Anahtar et al. 2025
+    prefix: "TGAATTCGGGCAGCGGT" # added GC after EcoRI site to match frame with commercial T7 vector. 
+    #watch out, this change does NOT affect the VectorScan oligos which are added to the library after this process!!
+    

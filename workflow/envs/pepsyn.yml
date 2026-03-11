@@ -1,0 +1,13 @@
+name: pepsyn
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - pip
+  - python=3.8
+  - biopython=1.76
+  - numpy
+  - click
+  - pyyaml
+  - tqdm
+  - pygtrie

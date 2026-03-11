@@ -1,0 +1,16 @@
+executor: slurm
+jobs: 200
+latency-wait: 120
+restart-times: 1
+keep-going: true
+printshellcmds: true
+
+use-conda: true
+conda-frontend: conda
+conda-prefix: "/cluster/home/jnitschke/.snakemake/conda" #insert here to path to your conda envs
+
+default-resources:
+  - mem_mb_per_cpu=4000
+  - runtime=60
+  - slurm_partition="normal"
+  - slurm_account="es_beere"

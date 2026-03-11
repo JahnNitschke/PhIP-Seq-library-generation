@@ -1,0 +1,157 @@
+from pathlib import Path
+from glob import glob
+import os
+
+configfile: "workflow/config/config.yaml"
+shell.executable("/bin/bash")
+
+# set directories (all from config)
+BASE = Path(workflow.basedir).resolve()
+paths = config["paths"]
+
+IN_DIR   = BASE / paths["input_dir"]
+BORR_EPI_DISC_DIR   = BASE / paths["borrelia_epitopes_discovery_dir"]
+BORR_ALL_DISC_DIR   = BASE / paths["borrelia_allentries_discovery_dir"]
+TBEV_VACC_DISC_DIR = BASE / paths["tbev_vaccine_strains_discovery_dir"]
+DENG_ALL_DISC_DIR = BASE / paths["dengue_allentries_discovery_dir"]
+DENG_CURATED_DISC_DIR = BASE / paths["dengue_curated_discovery_dir"]
+
+BORR_EPI_IN_DIR   = BASE / paths["borrelia_epitopes_input_dir"]
+BORR_ALL_IN_DIR   = BASE / paths["borrelia_allentries_input_dir"]
+TBEV_VACC_IN_DIR = BASE / paths["tbev_vaccine_strains_input_dir"]
+DENG_ALL_IN_DIR = BASE / paths["dengue_allentries_input_dir"]
+DENG_CURATED_IN_DIR = BASE / paths["dengue_curated_input_dir"]
+
+RES_DIR  = BASE / paths["results_dir"]
+LOGS_DIR = BASE / paths["logs_dir"]
+ENVS_DIR = BASE / paths["envs_dir"]
+PKG_DIR  = BASE / "local_packages" / "pepsyn"
+
+#prepare for screening the input directory
+OUT_CLEAN_HEADERS = str(RES_DIR / "clean_headers")
+EXTS = (".fa", ".fasta", ".faa", ".fna")
+
+def is_fasta(p: Path) -> bool:
+    name = p.name
+
+    # exclude hidden / AppleDouble files (._foo.fasta, .foo, etc.)
+    if name.startswith(".") or name.startswith("._"):
+        return False
+
+    return (
+        name.endswith((".fa", ".fasta", ".faa", ".fna"))
+        or any(name.endswith(ext + ".gz") for ext in (".fa", ".fasta", ".faa", ".fna"))
+    )
+
+# Discover inputs, but store RELATIVE paths (strip .gz)
+RELPATHS = []
+for p in Path(IN_DIR).rglob("*"):
+    if p.is_file() and is_fasta(p):
+        rel = p.relative_to(IN_DIR).as_posix()
+        if rel.endswith(".gz"):
+            rel = rel[:-3]
+        RELPATHS.append(rel)
+
+RELPATHS = sorted(set(RELPATHS))
+#RELPATHS = RELPATHS[:5]   # DEBUG: only first 5 files
+
+OUTFILES = [f"{OUT_CLEAN_HEADERS}/{rel}" for rel in RELPATHS]
+
+
+# discover species subfolders (one level under BORR_EPI_IN_DIR)
+if BORR_EPI_DISC_DIR.exists():
+    SPECIES = sorted(
+        d.name for d in BORR_EPI_DISC_DIR.iterdir()
+        if d.is_dir() and not d.name.startswith(".")
+    )
+else:
+    SPECIES = []
+
+# discover serotype subfolders
+if DENG_ALL_DISC_DIR.exists():
+    SEROTYPE = sorted(
+        d.name for d in DENG_ALL_DISC_DIR.iterdir()
+        if d.is_dir() and not d.name.startswith(".")
+    )
+else:
+    SEROTYPE = []
+
+#clean fasta headers
+include: "rules/clean_headers.smk"
+#prepare protein universe 
+#Borrelia epitopes
+include: "rules/merge_borrelia_epitope_within_species.smk" #merge separate epitope fastas into one, by species
+include: "rules/cdhit_borrelia_epitope_within_species.smk" #filter epitope fastas, by species
+include: "rules/merge_borrelia_epitope_across_species.smk" #merge filtered epitope fastas, across species
+#Borrelia all entries
+include: "rules/merge_borrelia_allentries_within_species.smk" #technically not a merge, but restructures files into 1 folder instead of 1 file per folder. Could be polished in the future.
+include: "rules/cdhit_borrelia_allentries_within_species.smk" #filter all entries for close redundancy, by species
+include: "rules/merge_borrelia_allentries_across_species.smk" #merge filtered entries, across species
+include: "rules/cdhit_borrelia_allentries_across_species.smk" #filter entries again for conserved proteins, across species
+#TBEV
+include: "rules/cdhit_tbev_allentries.smk" #filter TBEV all entries with cdhit
+include: "rules/merge_tbev_vaccine_across_strains.smk" #merge separate full tbev vaccine strain entries into one fasta
+#Dengue
+include: "rules/merge_dengue_allentries_within_serotype.smk" #merge separate fastas and drop them in one dir
+include: "rules/cdhit_dengue_allentries_within_serotype.smk" #filter all serotypes for high redundancy
+include: "rules/merge_dengue_allentries_across_serotype.smk" #merge across serotpes
+include: "rules/merge_dengue_curated_across_serotype.smk" #merge curated polyproteins into one fasta
+#measles
+include: "rules/merge_measles_vaccine_strains.smk" #merge separate full measles vaccine strain entries into one fasta
+#B. miyamotoi
+include: "rules/cdhit_bmiyamotoi_allentries.smk"
+#R. helvetica
+include: "rules/cdhit_rhelvetica_allentries.smk"
+#the following are directly included in the merge_library_components rule, as they don't require filtering or merging steps
+    #RF Borrelia GlpQ directly added from queried entries
+    #Bacterial epitopes directly added from queried entries
+    #Treponema directly added from queried entries
+#merge all prepared fastas into the protein universe
+include: "rules/merge_library_components.smk" #merge all prepared fastas into the protein universe
+include: "rules/tile_pepsyn_orf.smk" #pepsyn tiling, aa disambiguation, 
+include: "rules/tile_pepsyn_cterm.smk"
+include: "rules/cdhit_tiles_orf.smk" #cdhit on tiles
+include: "rules/cdhit_tiles_cterm.smk"
+include: "rules/merge_tiles_orf_cterm.smk" #merge orf and cterm tiles
+include: "rules/tile_pepsyn_pad.smk" #pad tiles which are too short (probably only cterm tiles)
+include: "rules/tile_capitalize.smk" #change all letters outside of headers to capitals
+include: "rules/tile_pepsyn_reverse_translate.smk" #reverse translation to DNA, adds restriction enzyme sites, recodes accidental restriction sites within library, codon optimization for e coli.
+include: "rules/merge_oligos_vectorscan_ctrls.smk" #append VectorScan random controls and positive virus controls
+include: "rules/generate_tsv_from_oligos_and_tiles.smk" #create a tsv for overview and sharing with collaborators
+
+#intermediate targets kept for debugging and documentation, can be removed later if not needed
+rule all:
+    input:
+        #clean fasta headers
+        OUTFILES,
+        #prepare uniprot entries
+        #expand(str(RES_DIR / "merge" / "borrelia_epitopes" / "within_species"  / "{species}.fasta"), species=SPECIES),
+        #expand(str(RES_DIR / "cdhit" / "borrelia_epitopes" / "within_species"  / "{species}.deredund.fasta"), species=SPECIES),
+        #str(RES_DIR / "merged" / "borrelia_epitopes" / "across_species"  / "borrelia_all_species.fasta"),
+        #str(RES_DIR / "cdhit" / "borrelia_epitopes" / "across_species" / "borrelia_all_species.deredund.fasta"),
+        #str(RES_DIR / "cdhit" / "borrelia_allentries" / "across_species" / "borrelia_all_species.deredund.fasta"),
+        #str(RES_DIR / "cdhit" / "tbev" / "all_entries"  / "tbev_allentries.deredund.fasta"),
+        #str(RES_DIR / "merged" / "tbev" / "across_strains"  / "all_vaccine_strains.fasta"),
+        #str(RES_DIR / "merged" / "dengue_allentries" / "across_serotype"  / "dengue_all_serotypes.fasta"),
+        #str(RES_DIR / "merged" / "dengue_curated" / "across_serotype"  / "dengue_curated.fasta"),
+        #str(RES_DIR / "cdhit" / "bmiyamotoi" / "bmiyamotoi_allentries.deredund.fasta"),
+        #str(RES_DIR / "cdhit" / "rhelvetica" / "rhelvetica_allentries.deredund.fasta"),
+        #merge protein universe
+        #str(RES_DIR / "proteins_for_tiling" / "protein_for_tiling.fasta"),
+        #tile orfs and cterms
+        #str(RES_DIR / "pepsyn/tiles_orf.fasta"),
+        #str(RES_DIR / "pepsyn/tiles_cterm.fasta"),
+        #cdhit filter orf and cterm tiles
+        #str(RES_DIR / "cdhit" / "tiles" / "tiles_orf.deredund.fasta"),
+        #str(RES_DIR / "cdhit" / "tiles" / "tiles_cterm.deredund.fasta"),
+        #merged orf and cterm tiling
+        #str(RES_DIR / "merged" / "tiles" / "tiles.deredund.fasta"),
+        #padded tiling
+        #str(RES_DIR / "pepsyn/tiles_pad.fasta"),
+        #capitalized fasta and headers cut after first space
+        #str(RES_DIR / "pepsyn/tiles_pad_caps.fasta"),
+        #reverse translated tiles padded with digestion enzyme sites
+        #str(RES_DIR / "oligos" / "Library_oligos.fasta"),
+        #append VectorScan random controls and positive virus controls
+        #str(RES_DIR / "oligos" / "Library_oligos_VS_ctrls.fasta"),
+        str(RES_DIR / "library_documentation" / "tiles_and_oligos.tsv")

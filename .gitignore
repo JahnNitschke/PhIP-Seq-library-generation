@@ -1,0 +1,11 @@
+._*
+**/.*
+!.gitignore
+.snakemake/
+tmp/
+results/
+input/
+logs/
+input.zip
+results.zip
+dag.png
