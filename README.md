@@ -1,5 +1,5 @@
 # PhIP-Seq library workflow
-This repository contains the Snakemake workflow that generates the PhIP-Seq library ordered on **26.02.2026** at **Twist**.  
+This repository contains the Snakemake workflow that generates the PhIP-Seq library ordered in March 2026 at **Twist**.  
 Input FASTA files queried and downloaded from UniProt are deposited at Zenodo:  
 [https://doi.org/10.5281/zenodo.18960042](https://doi.org/10.5281/zenodo.18960042)
 
